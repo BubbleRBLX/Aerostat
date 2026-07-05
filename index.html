@@ -1,0 +1,1775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AEROSTAT // Meteorological Telemetry Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+/* ============================================================
+   AEROSTAT — token system
+   ============================================================ */
+:root{
+  --bg-0:#04060a;
+  --bg-1:#080c14;
+  --bg-2:#0d131d;
+  --panel-border:rgba(120,170,255,0.14);
+  --panel-border-hi:rgba(120,170,255,0.32);
+  --grid-line:rgba(120,170,255,0.07);
+  --text-hi:#dfeeff;
+  --text-mid:#8fa3bd;
+  --text-dim:#4a5972;
+
+  --blue:#2e8eff;
+  --blue-dim:#1c4f8f;
+  --purple:#a855f7;
+  --pink:#ec4899;
+  --red:#ef4444;
+  --green:#22d3a7;
+
+  --font-display:'Space Mono', monospace;
+  --font-mono:'JetBrains Mono', monospace;
+
+  --radius:10px;
+}
+
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:
+    radial-gradient(ellipse 1200px 700px at 15% -10%, rgba(46,142,255,0.10), transparent 60%),
+    radial-gradient(ellipse 1000px 700px at 110% 10%, rgba(168,85,247,0.08), transparent 60%),
+    var(--bg-0);
+  background-attachment:fixed;
+  color:var(--text-hi);
+  font-family:var(--font-mono);
+  min-height:100vh;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+    radial-gradient(ellipse 1200px 700px at 15% -10%, rgba(46,142,255,0.10), transparent 60%),
+    radial-gradient(ellipse 1000px 700px at 110% 10%, rgba(168,85,247,0.08), transparent 60%),
+    linear-gradient(var(--bg-0), var(--bg-0));
+  background-size:34px 34px, 34px 34px, auto, auto, auto;
+}
+
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-track{background:var(--bg-1);}
+::-webkit-scrollbar-thumb{background:var(--panel-border-hi);border-radius:4px;}
+
+a{color:var(--blue);}
+
+/* ---------- layout shell ---------- */
+.wrap{max-width:1440px;margin:0 auto;padding:18px 22px 60px;}
+
+/* ---------- header ---------- */
+header.top{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:20px;
+  padding:16px 22px;
+  border:1px solid var(--panel-border);
+  border-radius:var(--radius);
+  background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+  margin-bottom:16px;
+  flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:14px;}
+.brand .mark{
+  width:40px;height:40px;border-radius:8px;
+  border:1px solid var(--panel-border-hi);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-display);font-weight:700;color:var(--blue);
+  background:radial-gradient(circle at 30% 20%, rgba(46,142,255,0.25), transparent 70%);
+  font-size:16px;
+}
+.brand h1{
+  font-family:var(--font-display);font-weight:700;
+  font-size:18px;letter-spacing:2px;margin:0;color:var(--text-hi);
+}
+.brand .sub{font-size:11px;color:var(--text-dim);letter-spacing:1.5px;margin-top:2px;}
+
+.status-block{display:flex;align-items:center;gap:22px;flex-wrap:wrap;}
+.conn{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-mid);letter-spacing:1px;}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(34,211,167,0.6);animation:pulse 2s infinite;}
+.dot.warn{background:var(--purple);box-shadow:0 0 0 0 rgba(168,85,247,0.6);}
+.dot.bad{background:var(--red);box-shadow:0 0 0 0 rgba(239,68,68,0.6);}
+@keyframes pulse{
+  0%{box-shadow:0 0 0 0 rgba(34,211,167,0.55);}
+  70%{box-shadow:0 0 0 8px rgba(34,211,167,0);}
+  100%{box-shadow:0 0 0 0 rgba(34,211,167,0);}
+}
+.clock{font-size:12px;color:var(--text-mid);}
+
+.forecast-box{
+  display:flex;align-items:center;gap:12px;
+  border:1px solid var(--panel-border-hi);
+  border-radius:8px;padding:8px 16px;
+  background:linear-gradient(90deg, rgba(46,142,255,0.08), rgba(168,85,247,0.06));
+  min-width:260px;
+}
+.forecast-box .ico{font-size:22px;}
+.forecast-box .fc-label{font-size:9px;color:var(--text-dim);letter-spacing:2px;}
+.forecast-box .fc-text{font-family:var(--font-display);font-size:13px;color:var(--text-hi);font-weight:700;}
+
+/* ---------- tabs ---------- */
+.tabs{display:flex;gap:8px;margin-bottom:16px;}
+.tab-btn{
+  font-family:var(--font-display);font-size:12px;letter-spacing:1.5px;
+  color:var(--text-mid);background:var(--bg-1);
+  border:1px solid var(--panel-border);border-radius:8px;
+  padding:10px 18px;cursor:pointer;transition:.15s;
+}
+.tab-btn:hover{color:var(--text-hi);border-color:var(--panel-border-hi);}
+.tab-btn.active{
+  color:var(--bg-0);background:linear-gradient(90deg,var(--blue),var(--purple));
+  border-color:transparent;
+}
+.tab-panel{display:none;}
+.tab-panel.active{display:block;animation:fadein .25s ease;}
+@keyframes fadein{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+
+/* ---------- panel / card ---------- */
+.panel{
+  border:1px solid var(--panel-border);border-radius:var(--radius);
+  background:linear-gradient(180deg, rgba(255,255,255,0.018), transparent);
+  padding:16px 18px;position:relative;overflow:hidden;
+}
+.panel::before{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(120deg, transparent 40%, rgba(255,255,255,0.02) 50%, transparent 60%);
+}
+.panel h2{
+  font-family:var(--font-display);font-size:12px;letter-spacing:2px;
+  color:var(--text-mid);margin:0 0 12px;text-transform:uppercase;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.panel h2 .tag{font-size:9px;color:var(--text-dim);letter-spacing:1px;}
+
+.grid{display:grid;gap:14px;}
+.grid.cols-3{grid-template-columns:repeat(3,1fr);}
+.grid.cols-2{grid-template-columns:repeat(2,1fr);}
+.grid.cols-4{grid-template-columns:repeat(4,1fr);}
+@media(max-width:1100px){.grid.cols-3{grid-template-columns:1fr 1fr;}.grid.cols-4{grid-template-columns:1fr 1fr;}}
+@media(max-width:680px){.grid.cols-3,.grid.cols-2,.grid.cols-4{grid-template-columns:1fr;}}
+
+.stack{display:flex;flex-direction:column;gap:14px;}
+
+/* ---------- gauge module ---------- */
+.gauge-wrap{display:flex;flex-direction:column;align-items:center;}
+.gauge-wrap svg{width:100%;max-width:230px;height:auto;}
+.gauge-value{
+  font-family:var(--font-display);font-size:30px;font-weight:700;
+  margin-top:-52px;color:var(--text-hi);text-align:center;
+}
+.gauge-unit{font-size:11px;color:var(--text-dim);text-align:center;margin-bottom:8px;letter-spacing:1px;}
+.gauge-sub{display:flex;justify-content:space-between;gap:10px;width:100%;margin-top:6px;}
+.readout{
+  flex:1;border:1px solid var(--panel-border);border-radius:8px;
+  padding:8px 10px;background:rgba(255,255,255,0.015);
+}
+.readout .rl{font-size:9px;color:var(--text-dim);letter-spacing:1.5px;text-transform:uppercase;}
+.readout .rv{font-family:var(--font-display);font-size:15px;color:var(--text-hi);margin-top:2px;}
+
+/* ---------- pressure tracker ---------- */
+.pressure-main{display:flex;align-items:baseline;gap:14px;}
+.pressure-main .val{font-family:var(--font-display);font-size:46px;font-weight:700;}
+.pressure-main .unit{color:var(--text-dim);font-size:13px;}
+.delta{font-family:var(--font-display);font-size:15px;font-weight:700;padding:3px 10px;border-radius:6px;}
+.delta.up{color:var(--red);background:rgba(239,68,68,0.1);}
+.delta.down{color:var(--blue);background:rgba(46,142,255,0.1);}
+.delta.flat{color:var(--text-mid);background:rgba(255,255,255,0.04);}
+
+.pbar{position:relative;height:14px;border-radius:7px;margin-top:18px;
+  background:linear-gradient(90deg, var(--red), var(--purple) 45%, var(--blue) 100%);
+}
+.pbar .marker{
+  position:absolute;top:-7px;width:2px;height:28px;background:var(--text-hi);
+  box-shadow:0 0 8px rgba(255,255,255,0.8);
+  transform:translateX(-1px);
+}
+.pbar .marker::after{
+  content:attr(data-v);position:absolute;top:-20px;left:50%;transform:translateX(-50%);
+  font-size:10px;color:var(--text-hi);white-space:nowrap;font-family:var(--font-display);
+}
+.pscale{display:flex;justify-content:space-between;font-size:9px;color:var(--text-dim);margin-top:6px;letter-spacing:1px;}
+
+/* ---------- location panel ---------- */
+.loc-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;}
+.field{display:flex;flex-direction:column;gap:4px;}
+.field label{font-size:9px;color:var(--text-dim);letter-spacing:1.5px;text-transform:uppercase;}
+input[type=text],input[type=number]{
+  background:var(--bg-1);border:1px solid var(--panel-border);color:var(--text-hi);
+  font-family:var(--font-mono);font-size:13px;padding:8px 10px;border-radius:6px;width:140px;
+}
+input[type=text]:focus,input[type=number]:focus{outline:none;border-color:var(--blue);}
+button{
+  font-family:var(--font-display);font-size:11px;letter-spacing:1px;
+  border:1px solid var(--panel-border-hi);background:var(--bg-1);color:var(--text-hi);
+  padding:9px 14px;border-radius:6px;cursor:pointer;transition:.15s;text-transform:uppercase;
+}
+button:hover{border-color:var(--blue);color:var(--blue);}
+button.primary{background:linear-gradient(90deg,var(--blue),var(--purple));color:#04060a;border:none;}
+button.primary:hover{filter:brightness(1.1);color:#04060a;}
+button.danger{border-color:rgba(239,68,68,0.5);color:var(--red);}
+button.danger:hover{background:rgba(239,68,68,0.1);border-color:var(--red);}
+.loc-meta{display:flex;gap:18px;flex-wrap:wrap;font-size:11px;color:var(--text-mid);}
+.loc-meta b{color:var(--text-hi);}
+
+/* ---------- map ---------- */
+#map{
+  height:420px;border-radius:8px;border:1px solid var(--panel-border);
+  background:var(--bg-1);filter:saturate(1.05);
+}
+.map-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:10px;color:var(--text-mid);}
+.legend-chip{display:flex;align-items:center;gap:6px;}
+.swatch{width:12px;height:12px;border-radius:3px;}
+.layer-toggles{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+.chk{
+  display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-mid);
+  border:1px solid var(--panel-border);padding:6px 10px;border-radius:6px;cursor:pointer;user-select:none;
+}
+.chk.active{color:var(--text-hi);border-color:var(--panel-border-hi);background:rgba(255,255,255,0.03);}
+
+/* ---------- charts ---------- */
+.chart-box{height:230px;position:relative;}
+.chart-box canvas{max-height:100%;}
+
+/* ---------- log ---------- */
+.log-box{
+  height:220px;overflow-y:auto;border:1px solid var(--panel-border);border-radius:8px;
+  background:var(--bg-1);padding:10px 12px;font-size:12px;line-height:1.7;
+}
+.log-line{display:flex;gap:10px;}
+.log-time{color:var(--text-dim);flex-shrink:0;}
+.log-tag{flex-shrink:0;font-weight:700;width:64px;}
+.log-tag.SYS{color:var(--text-mid);}
+.log-tag.OK{color:var(--green);}
+.log-tag.WARN{color:var(--purple);}
+.log-tag.DANGER{color:var(--red);}
+.log-msg{color:var(--text-hi);}
+
+/* ---------- storm analytics ---------- */
+.counters{display:flex;gap:14px;}
+.counter{
+  flex:1;border:1px solid var(--panel-border);border-radius:10px;padding:16px;text-align:center;
+  background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+}
+.counter .cv{font-family:var(--font-display);font-size:36px;font-weight:700;color:var(--text-hi);}
+.counter .cl{font-size:10px;color:var(--text-dim);letter-spacing:2px;margin-top:6px;text-transform:uppercase;}
+
+.radar-wrap{display:flex;justify-content:center;position:relative;}
+.radar-wrap svg{width:100%;max-width:420px;height:auto;}
+.sweep{transform-origin:210px 210px;animation:sweep 4s linear infinite;}
+@keyframes sweep{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+.blip{animation:blip-ping 1.8s ease-out infinite;}
+@keyframes blip-ping{
+  0%{opacity:1;r:4;}
+  70%{opacity:0;r:14;}
+  100%{opacity:0;r:14;}
+}
+
+/* ---------- time slider ---------- */
+.timeline-panel{margin-bottom:14px;}
+.timeline-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;}
+.timeline-badge{font-family:var(--font-display);font-size:11px;padding:4px 10px;border-radius:6px;letter-spacing:1px;}
+.timeline-badge.past{background:rgba(74,89,114,0.25);color:var(--text-mid);}
+.timeline-badge.now{background:rgba(34,211,167,0.15);color:var(--green);}
+.timeline-badge.future{background:rgba(46,142,255,0.15);color:var(--blue);}
+.slider-outer{position:relative;padding:14px 4px 6px;}
+input[type=range]{
+  -webkit-appearance:none;appearance:none;width:100%;height:10px;border-radius:6px;
+  background:linear-gradient(90deg,#2e8eff,#2e8eff);cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;
+  background:var(--text-hi);border:2px solid var(--blue);box-shadow:0 0 8px rgba(46,142,255,0.7);cursor:pointer;margin-top:-4px;
+}
+input[type=range]::-moz-range-thumb{
+  width:18px;height:18px;border-radius:50%;background:var(--text-hi);border:2px solid var(--blue);cursor:pointer;
+}
+.slider-ticks{display:flex;justify-content:space-between;font-size:9px;color:var(--text-dim);margin-top:6px;letter-spacing:1px;}
+.cursor-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:12px;}
+@media(max-width:900px){.cursor-grid{grid-template-columns:repeat(3,1fr);}}
+@media(max-width:520px){.cursor-grid{grid-template-columns:repeat(2,1fr);}}
+.storm-banner{
+  margin-top:12px;padding:10px 14px;border-radius:8px;border:1px solid var(--panel-border-hi);
+  background:linear-gradient(90deg, rgba(168,85,247,0.1), rgba(239,68,68,0.06));
+  font-size:12px;color:var(--text-hi);display:flex;align-items:center;gap:10px;
+}
+.storm-banner b{color:var(--pink);}
+
+/* ---------- extended metrics ---------- */
+.metric-tile{border:1px solid var(--panel-border);border-radius:8px;padding:10px 12px;background:rgba(255,255,255,0.015);}
+.metric-tile .ml{font-size:9px;color:var(--text-dim);letter-spacing:1.5px;text-transform:uppercase;}
+.metric-tile .mv{font-family:var(--font-display);font-size:16px;color:var(--text-hi);margin-top:3px;}
+
+/* ---------- doppler radar map ---------- */
+#radarMap{height:420px;border-radius:8px;border:1px solid var(--panel-border);background:var(--bg-1);}
+.radar-controls{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+.radar-controls .frame-label{font-size:11px;color:var(--text-mid);}
+.vector-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:10px;color:var(--text-mid);}
+
+/* ---------- chatbot ---------- */
+.chat-panel{display:flex;flex-direction:column;height:420px;}
+.chat-log{flex:1;overflow-y:auto;border:1px solid var(--panel-border);border-radius:8px;background:var(--bg-1);padding:12px;display:flex;flex-direction:column;gap:10px;}
+.chat-msg{max-width:88%;padding:8px 12px;border-radius:10px;font-size:12.5px;line-height:1.5;}
+.chat-msg.bot{align-self:flex-start;background:rgba(46,142,255,0.1);border:1px solid rgba(46,142,255,0.25);}
+.chat-msg.user{align-self:flex-end;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.3);}
+.chat-input-row{display:flex;gap:8px;margin-top:10px;}
+.chat-input-row input{flex:1;width:auto;}
+.chat-suggest{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+.chat-suggest button{font-size:10px;padding:6px 10px;}
+.key-panel{margin-top:10px;padding:10px;border:1px dashed var(--panel-border-hi);border-radius:8px;font-size:11px;color:var(--text-mid);}
+.key-panel input{width:100%;margin-top:6px;}
+.key-panel .warn-text{color:var(--purple);font-size:10px;margin-top:6px;display:block;}
+
+footer{margin-top:30px;text-align:center;color:var(--text-dim);font-size:10px;letter-spacing:1px;}
+footer a{color:var(--text-mid);}
+
+.small-note{font-size:10px;color:var(--text-dim);margin-top:8px;line-height:1.5;}
+.arrow-icon{filter:drop-shadow(0 0 3px rgba(46,142,255,0.8));}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="mark">AS</div>
+      <div>
+        <h1>AEROSTAT</h1>
+        <div class="sub">METEOROLOGICAL TELEMETRY CONSOLE</div>
+      </div>
+    </div>
+    <div class="forecast-box">
+      <div class="ico" id="fcIcon">◐</div>
+      <div>
+        <div class="fc-label">ZAMBRETTI FORECAST</div>
+        <div class="fc-text" id="fcText">AWAITING DATA LOCK…</div>
+      </div>
+    </div>
+    <div class="status-block">
+      <div class="conn"><span class="dot" id="connDot"></span><span id="connText">LINK: INITIALIZING</span></div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="dash">01 // MAIN DASHBOARD</button>
+    <button class="tab-btn" data-tab="storm">02 // STORM ANALYTICS</button>
+  </div>
+
+  <!-- ===================== DASHBOARD TAB ===================== -->
+  <div class="tab-panel active" id="tab-dash">
+
+    <div class="panel" style="margin-bottom:14px;">
+      <h2>Station Location <span class="tag">GEOLOCATION / MANUAL / SEARCH</span></h2>
+      <div class="loc-row">
+        <div class="field">
+          <label>Latitude</label>
+          <input type="number" id="latInput" step="0.0001" placeholder="50.9375">
+        </div>
+        <div class="field">
+          <label>Longitude</label>
+          <input type="number" id="lonInput" step="0.0001" placeholder="6.9603">
+        </div>
+        <button class="primary" id="btnLocate">⦿ Use Device Location</button>
+        <div class="field">
+          <label>Search City</label>
+          <input type="text" id="citySearch" placeholder="e.g. Cologne, DE">
+        </div>
+        <button id="btnSearch">Search</button>
+        <button id="btnApply">Apply Coordinates</button>
+      </div>
+      <div class="loc-meta">
+        <span>PLACE: <b id="metaPlace">—</b></span>
+        <span>LAT/LON: <b id="metaLL">—</b></span>
+        <span>ELEVATION: <b id="metaElev">—</b></span>
+        <span>LOCAL TIME: <b id="metaTZ">—</b></span>
+      </div>
+    </div>
+
+    <div class="panel timeline-panel">
+      <h2>Timeline Scrubber <span class="tag">DRAG TO SCROLL PAST → FORECAST</span></h2>
+      <div class="timeline-head">
+        <div><span class="timeline-badge now" id="cursorBadge">NOW</span> <span id="cursorTimeLabel" style="font-family:var(--font-display);font-size:13px;">--</span></div>
+        <div style="font-size:11px;color:var(--text-mid);">−48h ┃ +72h · drag the marker to preview any hour</div>
+      </div>
+      <div class="slider-outer">
+        <input type="range" id="timeSlider" min="0" max="119" value="48" step="1">
+      </div>
+      <div class="slider-ticks"><span>-48h</span><span>-24h</span><span>NOW</span><span>+24h</span><span>+48h</span><span>+72h</span></div>
+      <div class="cursor-grid" id="cursorGrid"></div>
+      <div class="storm-banner" id="stormBanner">⛈ <span>Scanning timeline for storm risk…</span></div>
+    </div>
+
+    <div class="grid cols-3" style="margin-bottom:14px;">
+      <!-- THERMODYNAMICS -->
+      <div class="panel">
+        <h2>Thermodynamics <span class="tag">TEMP / HUMIDITY / DEW POINT</span></h2>
+        <div class="gauge-wrap">
+          <svg viewBox="0 0 220 130" id="gaugeTemp">
+            <defs>
+              <linearGradient id="gradTemp" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#2e8eff"/>
+                <stop offset="50%" stop-color="#a855f7"/>
+                <stop offset="100%" stop-color="#ef4444"/>
+              </linearGradient>
+            </defs>
+            <path d="M15,115 A95,95 0 0 1 205,115" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="14" stroke-linecap="round"/>
+            <path d="M15,115 A95,95 0 0 1 205,115" fill="none" stroke="url(#gradTemp)" stroke-width="14" stroke-linecap="round"
+                  pathLength="100" stroke-dasharray="0 100" id="arcTemp"/>
+            <line x1="110" y1="115" x2="110" y2="35" stroke="#dfeeff" stroke-width="2" id="needleTemp" transform="rotate(-90 110 115)"/>
+            <circle cx="110" cy="115" r="5" fill="#dfeeff"/>
+          </svg>
+          <div class="gauge-value" id="valTemp">--.-°</div>
+          <div class="gauge-unit">CELSIUS</div>
+          <div class="gauge-sub">
+            <div class="readout"><div class="rl">Moisture</div><div class="rv" id="valHum">--%</div></div>
+            <div class="readout"><div class="rl">Dew Point</div><div class="rv" id="valDew">--.-°C</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AERODYNAMICS -->
+      <div class="panel">
+        <h2>Aerodynamics <span class="tag">WIND SPEED / DIRECTION / GUSTS</span></h2>
+        <div class="gauge-wrap">
+          <svg viewBox="0 0 220 130" id="gaugeWind">
+            <defs>
+              <linearGradient id="gradWind" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#2e8eff"/>
+                <stop offset="50%" stop-color="#a855f7"/>
+                <stop offset="100%" stop-color="#ef4444"/>
+              </linearGradient>
+            </defs>
+            <path d="M15,115 A95,95 0 0 1 205,115" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="14" stroke-linecap="round"/>
+            <path d="M15,115 A95,95 0 0 1 205,115" fill="none" stroke="url(#gradWind)" stroke-width="14" stroke-linecap="round"
+                  pathLength="100" stroke-dasharray="0 100" id="arcWind"/>
+            <line x1="110" y1="115" x2="110" y2="35" stroke="#dfeeff" stroke-width="2" id="needleWind" transform="rotate(-90 110 115)"/>
+            <circle cx="110" cy="115" r="5" fill="#dfeeff"/>
+          </svg>
+          <div class="gauge-value" id="valWind">--.-</div>
+          <div class="gauge-unit">KM/H</div>
+          <div class="gauge-sub">
+            <div class="readout"><div class="rl">Direction</div><div class="rv" id="valWindDir">---°</div></div>
+            <div class="readout"><div class="rl">Gusts</div><div class="rv" id="valGust">--.-</div></div>
+          </div>
+          <div class="gauge-sub">
+            <div class="readout" style="flex:1;"><div class="rl">Anemometer RPM (est.)</div><div class="rv" id="valRPM">---</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- POWER -->
+      <div class="panel">
+        <h2>Station Power <span class="tag">SIMULATED SOLAR SUPPLY</span></h2>
+        <div class="gauge-wrap">
+          <svg viewBox="0 0 220 130" id="gaugePower">
+            <defs>
+              <linearGradient id="gradPower" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#ef4444"/>
+                <stop offset="50%" stop-color="#a855f7"/>
+                <stop offset="100%" stop-color="#2e8eff"/>
+              </linearGradient>
+            </defs>
+            <path d="M15,115 A95,95 0 0 1 205,115" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="14" stroke-linecap="round"/>
+            <path d="M15,115 A95,95 0 0 1 205,115" fill="none" stroke="url(#gradPower)" stroke-width="14" stroke-linecap="round"
+                  pathLength="100" stroke-dasharray="0 100" id="arcPower"/>
+            <line x1="110" y1="115" x2="110" y2="35" stroke="#dfeeff" stroke-width="2" id="needlePower" transform="rotate(-90 110 115)"/>
+            <circle cx="110" cy="115" r="5" fill="#dfeeff"/>
+          </svg>
+          <div class="gauge-value" id="valPower">--%</div>
+          <div class="gauge-unit">CHARGE</div>
+          <div class="gauge-sub">
+            <div class="readout"><div class="rl">Voltage</div><div class="rv" id="valVolt">--.-V</div></div>
+            <div class="readout"><div class="rl">Time Left</div><div class="rv" id="valTLeft">--h</div></div>
+          </div>
+        </div>
+        <div class="small-note">No physical battery hardware is attached — this module simulates a solar-fed sensor pack for demonstration.</div>
+      </div>
+    </div>
+
+    <!-- PRESSURE TRACKER -->
+    <div class="panel" style="margin-bottom:14px;">
+      <h2>Barometric Pressure Tracker <span class="tag">MSL / TREND / DELTA</span></h2>
+      <div class="pressure-main">
+        <div class="val" id="valPressure">----.-</div>
+        <div class="unit">hPa</div>
+        <div class="delta flat" id="pressureDelta">▬ 0.0 hPa / 3h</div>
+      </div>
+      <div class="pbar"><div class="marker" id="pMarker" data-v="" style="left:50%;"></div></div>
+      <div class="pscale"><span>980 — STORM</span><span>1010 — CHANGEABLE</span><span>1040 — HIGH PRESSURE</span></div>
+    </div>
+
+    <!-- MAP -->
+    <div class="panel" style="margin-bottom:14px;">
+      <h2>Radar Map <span class="tag">PRECIPITATION / TEMPERATURE / WIND VECTORS</span></h2>
+      <div class="layer-toggles">
+        <div class="chk active" data-layer="precip">☑ Precipitation Radar</div>
+        <div class="chk active" data-layer="temp">☑ Temperature Field</div>
+        <div class="chk active" data-layer="wind">☑ Wind Vectors</div>
+      </div>
+      <div id="map"></div>
+      <div class="map-legend">
+        <div class="legend-chip"><span class="swatch" style="background:linear-gradient(90deg,#2e8eff,#a855f7,#ef4444);"></span> Temperature field: blue (cold) → red (hot)</div>
+        <div class="legend-chip"><span class="swatch" style="background:#22d3a7;"></span> Precipitation radar (RainViewer, live)</div>
+        <div class="legend-chip"><span class="swatch" style="background:#dfeeff;"></span> Wind vector arrows (length ∝ speed)</div>
+      </div>
+      <div class="small-note">Base map rendered near-transparent (CARTO dark, no labels) so radar and vector layers read clearly. Scroll to zoom, drag to pan.</div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="grid cols-2" style="margin-bottom:14px;">
+      <div class="panel">
+        <h2>Temperature &amp; Humidity <span class="tag">PAST 48H → NEXT 72H</span></h2>
+        <div class="chart-box"><canvas id="chartTempHum"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Barometric Pressure History <span class="tag">ZAMBRETTI INPUT SERIES</span></h2>
+        <div class="chart-box"><canvas id="chartPressure"></canvas></div>
+      </div>
+    </div>
+    <div class="grid cols-2" style="margin-bottom:14px;">
+      <div class="panel">
+        <h2>Temperature Deviation <span class="tag">VS 24H AVERAGE</span></h2>
+        <div class="chart-box"><canvas id="chartDeviation"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Wind Speed &amp; Gusts <span class="tag">PAST 48H → NEXT 72H</span></h2>
+        <div class="chart-box"><canvas id="chartWind"></canvas></div>
+      </div>
+    </div>
+
+    <!-- LOG -->
+    <div class="panel">
+      <h2>System Event Log <span class="tag">LOCAL TIMESTAMPED</span></h2>
+      <div class="log-box" id="logBox"></div>
+      <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+        <button class="danger" id="btnPurge">Purge Log</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===================== STORM ANALYTICS TAB ===================== -->
+  <div class="tab-panel" id="tab-storm">
+
+    <div class="counters" style="margin-bottom:14px;">
+      <div class="counter"><div class="cv" id="cntStrikes">0</div><div class="cl">Total Event Strikes</div></div>
+      <div class="counter"><div class="cv" id="cntDistance">-- km</div><div class="cl">Last Estimated Distance</div></div>
+      <div class="counter"><div class="cv" id="cntIndex">--</div><div class="cl">Convective Storm Index</div></div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px;">
+      <h2>Doppler Composite Radar <span class="tag">REGIONAL RADAR MOSAIC + STORM MOTION VECTORS</span></h2>
+      <div class="radar-controls">
+        <button id="btnRadarPlay">▶ Animate</button>
+        <span class="frame-label" id="radarFrameLabel">Loading frames…</span>
+      </div>
+      <div id="radarMap"></div>
+      <div class="vector-legend">
+        <div class="legend-chip"><span class="swatch" style="background:#ec4899;"></span> Estimated storm cell position</div>
+        <div class="legend-chip"><span class="swatch" style="background:#dfeeff;"></span> Projected motion path (+1h / +2h / +3h)</div>
+        <div class="legend-chip"><span class="swatch" style="background:#22d3a7;"></span> Radar reflectivity (Doppler mosaic)</div>
+      </div>
+      <div class="small-note">Radar imagery is a composite mosaic built from the ground-based Doppler radar network nearest your coordinates (RainViewer, refreshed ~every 5–10 min). Motion vectors are estimated from the 850&nbsp;hPa steering wind rather than direct radar cell-tracking — treat direction, speed and ETA as an approximation, not a certified warning.</div>
+    </div>
+
+    <div class="grid cols-2" style="margin-bottom:14px;align-items:start;">
+      <div class="panel">
+        <h2>Single-Station Storm Radar <span class="tag">POLAR ESTIMATE, 0–40 KM</span></h2>
+        <div class="radar-wrap">
+          <svg viewBox="0 0 420 420" id="radarSvg">
+            <circle cx="210" cy="210" r="200" fill="rgba(46,142,255,0.03)" stroke="var(--grid-line)"/>
+            <circle cx="210" cy="210" r="150" fill="none" stroke="rgba(120,170,255,0.10)"/>
+            <circle cx="210" cy="210" r="100" fill="none" stroke="rgba(120,170,255,0.10)"/>
+            <circle cx="210" cy="210" r="50" fill="none" stroke="rgba(120,170,255,0.10)"/>
+            <line x1="210" y1="10" x2="210" y2="410" stroke="rgba(120,170,255,0.08)"/>
+            <line x1="10" y1="210" x2="410" y2="210" stroke="rgba(120,170,255,0.08)"/>
+            <text x="215" y="22" fill="var(--text-dim)" font-size="9" font-family="JetBrains Mono">40km</text>
+            <text x="215" y="72" fill="var(--text-dim)" font-size="9" font-family="JetBrains Mono">30</text>
+            <text x="215" y="122" fill="var(--text-dim)" font-size="9" font-family="JetBrains Mono">20</text>
+            <text x="215" y="172" fill="var(--text-dim)" font-size="9" font-family="JetBrains Mono">10</text>
+            <g class="sweep">
+              <line x1="210" y1="210" x2="210" y2="10" stroke="var(--green)" stroke-width="2" opacity="0.7"/>
+              <path d="M210,210 L210,10 A200,200 0 0 1 268,20 Z" fill="url(#sweepGrad)" opacity="0.25"/>
+            </g>
+            <defs>
+              <linearGradient id="sweepGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#22d3a7"/>
+                <stop offset="100%" stop-color="transparent"/>
+              </linearGradient>
+            </defs>
+            <g id="blipLayer"></g>
+            <g id="vectorLayer"></g>
+          </svg>
+        </div>
+        <div class="small-note">Ping blips are generic estimated storm-cell activity derived from CAPE (convective energy) and precipitation intensity — not live lightning-strike detection, which requires a paid sensor network. The pink marker + dashed line is the single best-estimate storm cell, positioned and moved using the 850 hPa steering wind.</div>
+      </div>
+
+      <div class="stack">
+        <div class="panel">
+          <h2>Barometric Drop → Zambretti Trigger <span class="tag">24H WINDOW</span></h2>
+          <div class="chart-box"><canvas id="chartStormPressure"></canvas></div>
+        </div>
+        <div class="panel">
+          <h2>Convective Index History <span class="tag">CAPE + PRECIPITATION PROXY</span></h2>
+          <div class="chart-box"><canvas id="chartStormIndex"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Storm Assistant <span class="tag">LOCAL RULE-BASED · OPTIONAL AI-ENHANCED</span></h2>
+      <div class="chat-panel">
+        <div class="chat-log" id="chatLog"></div>
+        <div class="chat-suggest">
+          <button data-q="Will it rain today?">Will it rain today?</button>
+          <button data-q="When might the storm hit?">When might the storm hit?</button>
+          <button data-q="How windy will it get?">How windy will it get?</button>
+          <button data-q="What's the forecast for tomorrow?">Forecast tomorrow?</button>
+        </div>
+        <div class="chat-input-row">
+          <input type="text" id="chatInput" placeholder="Ask about the storm, temperature, wind…">
+          <button class="primary" id="chatSend">Send</button>
+        </div>
+      </div>
+      <div class="key-panel">
+        <b>Optional: AI-enhanced answers.</b> By default this assistant answers using only local rules and your live telemetry — nothing leaves the browser. You may optionally paste your own Anthropic API key to route questions to Claude for richer, more conversational answers.
+        <input type="text" id="apiKeyInput" placeholder="sk-ant-… (kept only in memory for this session)">
+        <span class="warn-text">⚠ A key typed here is used directly from your browser and is visible in outgoing network requests — only do this on a private/personal deployment, never on a publicly shared page. It is never stored, logged, or sent anywhere except Anthropic's API.</span>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    AEROSTAT CONSOLE — data: Open-Meteo (NWP models), RainViewer (radar), BigDataCloud (reverse geocoding). All APIs free / keyless. Forecast blends live NWP model output with an on-device Zambretti pressure heuristic.
+  </footer>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   STATE
+   ============================================================ */
+const State = {
+  lat: 50.9375, lon: 6.9603, // Köln fallback
+  placeName: "Köln, DE (default)",
+  elevation: null,
+  timezone: null,
+  current: null,
+  hourly: null,
+  pressureHistory: [], // [{t, p}]
+  stormEvents: 0,
+  charts: {},
+  map: null,
+  layers: { precip:null, temp:[], wind:[] },
+  layerVisible: { precip:true, temp:true, wind:true },
+  refreshTimer: null,
+};
+
+/* ============================================================
+   UTIL
+   ============================================================ */
+function $(id){ return document.getElementById(id); }
+function nowStr(){
+  const d = new Date();
+  return d.toLocaleTimeString([], {hour12:false});
+}
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function round1(v){ return Math.round(v*10)/10; }
+
+function log(msg, level){
+  level = level || "SYS";
+  const box = $('logBox');
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `<span class="log-time">[${nowStr()}]</span><span class="log-tag ${level}">${level}</span><span class="log-msg"></span>`;
+  line.querySelector('.log-msg').textContent = msg;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+function setConn(state, text){
+  const dot = $('connDot');
+  dot.className = 'dot' + (state==='warn' ? ' warn' : state==='bad' ? ' bad' : '');
+  $('connText').textContent = text;
+}
+
+/* ============================================================
+   CLOCK
+   ============================================================ */
+setInterval(()=>{ $('clock').textContent = new Date().toLocaleTimeString([], {hour12:false}); }, 1000);
+
+/* ============================================================
+   TABS
+   ============================================================ */
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    $('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* ============================================================
+   DEW POINT (Magnus-Tetens formula, derived on-device)
+   ============================================================ */
+function calcDewPoint(tempC, rh){
+  const a = 17.62, b = 243.12;
+  const alpha = Math.log(rh/100) + (a*tempC)/(b+tempC);
+  return (b*alpha)/(a-alpha);
+}
+
+/* ============================================================
+   ZAMBRETTI FORECAST ENGINE
+   Classic hobby-station simplification of the Negretti & Zambretti
+   pressure forecaster: pressure (hPa, MSL) + 3h trend + season -> Z index -> text.
+   ============================================================ */
+const ZTABLE = {
+  falling: ["Settled Fine","Fine Weather","Fine, Becoming Less Settled","Fairly Fine, Showery Later",
+            "Showery, Becoming Unsettled","Unsettled, Rain Later","Rain At Times, Worse Later",
+            "Rain At Times, Very Unsettled","Stormy, Rapid Fall"],
+  steady:  ["Settled Fine","Fine, Very Settled","Fine, Showers Later","Fairly Fine, Showery",
+            "Showery, Bright Intervals","Changeable, Some Rain","Unsettled, Rain At Times",
+            "Rain Frequent","Very Unsettled, Rain"],
+  rising:  ["Settled Fine","Fine Weather","Fine, Possible Showers","Fairly Fine, Showers Likely",
+            "Showery Early, Improving","Changeable, Mending","Fairly Fine, Improving",
+            "Fine, Becoming Settled","Very Fine, Settled"]
+};
+function zambretti(pressureHpa, trendHpa3h, isSummer){
+  let z;
+  let trend;
+  if (trendHpa3h > 1.0){ trend = 'rising'; z = isSummer ? (130 - 0.23*pressureHpa) : (143 - 0.18*pressureHpa); }
+  else if (trendHpa3h < -1.0){ trend = 'falling'; z = isSummer ? (130 - 0.19*pressureHpa) : (137 - 0.19*pressureHpa); }
+  else { trend = 'steady'; z = isSummer ? (185 - 0.16*pressureHpa) : (195 - 0.16*pressureHpa); }
+  let idx = Math.round(clamp(z, 1, 9)) - 1;
+  idx = clamp(idx, 0, 8);
+  return { text: ZTABLE[trend][idx], trend };
+}
+
+/* ============================================================
+   FORECAST BOX ICON PICKER
+   ============================================================ */
+function pickIcon(text){
+  const t = text.toLowerCase();
+  if (t.includes('stormy') || t.includes('very unsettled')) return '⛈';
+  if (t.includes('rain')) return '🌧';
+  if (t.includes('showery') || t.includes('showers')) return '🌦';
+  if (t.includes('changeable') || t.includes('unsettled')) return '⛅';
+  if (t.includes('fine') || t.includes('settled')) return '☀';
+  return '◐';
+}
+
+/* ============================================================
+   GAUGES
+   Semicircle path uses pathLength=100 -> stroke-dasharray "value 100"
+   Needle rotates -90deg (left) .. +90deg (right) across fraction 0..1
+   ============================================================ */
+function setGauge(prefix, fraction){
+  fraction = clamp(fraction, 0, 1);
+  const arc = $('arc' + prefix);
+  const needle = $('needle' + prefix);
+  if (arc) arc.setAttribute('stroke-dasharray', (fraction*100).toFixed(1) + ' 100');
+  if (needle){
+    const deg = -90 + fraction*180;
+    needle.setAttribute('transform', `rotate(${deg} 110 115)`);
+  }
+}
+
+/* ============================================================
+   FETCH: OPEN-METEO FORECAST (current + hourly, past+future)
+   ============================================================ */
+async function fetchWeather(lat, lon){
+  setConn('warn','LINK: SYNCING…');
+  const params = new URLSearchParams({
+    latitude: lat, longitude: lon,
+    current: 'temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,pressure_msl,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,uv_index,visibility',
+    hourly: 'temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,pressure_msl,precipitation,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,wind_speed_850hPa,wind_direction_850hPa,cape,uv_index,visibility,cloud_cover,snowfall,soil_moisture_0_to_1cm,soil_temperature_0cm',
+    daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset',
+    past_days: '2',
+    forecast_days: '3',
+    timezone: 'auto'
+  });
+  const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Open-Meteo request failed: ' + res.status);
+  const data = await res.json();
+  return data;
+}
+
+async function reverseGeocode(lat, lon){
+  try{
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('reverse geocode failed');
+    const d = await res.json();
+    const city = d.city || d.locality || d.principalSubdivision || 'Unknown';
+    const country = d.countryName || '';
+    return country ? `${city}, ${country}` : city;
+  }catch(e){
+    return `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+  }
+}
+
+async function geocodeSearch(name){
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=5&language=en&format=json`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('geocoding failed');
+  const d = await res.json();
+  return d.results || [];
+}
+
+/* ============================================================
+   WIND VECTOR GRID (sampled via Open-Meteo batch multi-location)
+   ============================================================ */
+async function fetchWindGrid(lat, lon){
+  const step = 0.6, n = 2; // 5x5 grid
+  const lats = [], lons = [];
+  for (let i=-n;i<=n;i++){
+    for (let j=-n;j<=n;j++){
+      lats.push((lat + i*step).toFixed(3));
+      lons.push((lon + j*step).toFixed(3));
+    }
+  }
+  const params = new URLSearchParams({
+    latitude: lats.join(','), longitude: lons.join(','),
+    current: 'temperature_2m,wind_speed_10m,wind_direction_10m,precipitation',
+    timezone: 'auto'
+  });
+  const url = `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('grid fetch failed');
+  const d = await res.json();
+  const arr = Array.isArray(d) ? d : [d];
+  return arr.map((pt,i)=>({
+    lat: parseFloat(lats[i]), lon: parseFloat(lons[i]),
+    temp: pt.current ? pt.current.temperature_2m : null,
+    speed: pt.current ? pt.current.wind_speed_10m : null,
+    dir: pt.current ? pt.current.wind_direction_10m : null,
+    precip: pt.current ? pt.current.precipitation : null,
+  }));
+}
+
+/* ============================================================
+   MAP SETUP (Leaflet, near-transparent dark base, RainViewer radar,
+   temperature field + wind vector overlays)
+   ============================================================ */
+function initMap(){
+  State.map = L.map('map', { zoomControl:true, attributionControl:true }).setView([State.lat, State.lon], 8);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    opacity: 0.55,
+    subdomains: 'abcd',
+    maxZoom: 19
+  }).addTo(State.map);
+  State.stationMarker = L.circleMarker([State.lat, State.lon], {
+    radius:7, color:'#dfeeff', weight:2, fillColor:'#2e8eff', fillOpacity:0.9
+  }).addTo(State.map).bindTooltip('Station', {permanent:false});
+}
+
+async function refreshRainviewer(){
+  try{
+    const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+    const d = await res.json();
+    if (State.layers.precip){ State.map.removeLayer(State.layers.precip); State.layers.precip = null; }
+    const frames = d.radar && d.radar.past ? d.radar.past : [];
+    if (!frames.length) return;
+    const last = frames[frames.length-1];
+    const tileUrl = `${d.host}${last.path}/256/{z}/{x}/{y}/4/1_1.png`;
+    State.layers.precip = L.tileLayer(tileUrl, { opacity: State.layerVisible.precip ? 0.65 : 0, zIndex: 450 });
+    State.layers.precip.addTo(State.map);
+    log('Precipitation radar frame updated (RainViewer).', 'OK');
+  }catch(e){
+    log('RainViewer radar layer unavailable right now.', 'WARN');
+  }
+}
+
+function tempToColor(t){
+  // blue (-10) -> purple (12) -> red (35)
+  if (t === null || t === undefined) return '#4a5972';
+  if (t <= -10) return '#2e8eff';
+  if (t >= 35) return '#ef4444';
+  if (t < 12){
+    const f = (t+10)/22;
+    return lerpColor('#2e8eff','#a855f7', f);
+  } else {
+    const f = (t-12)/23;
+    return lerpColor('#a855f7','#ef4444', f);
+  }
+}
+function lerpColor(c1,c2,f){
+  const p1 = hexToRgb(c1), p2 = hexToRgb(c2);
+  const r = Math.round(p1.r + (p2.r-p1.r)*f);
+  const g = Math.round(p1.g + (p2.g-p1.g)*f);
+  const b = Math.round(p1.b + (p2.b-p1.b)*f);
+  return `rgb(${r},${g},${b})`;
+}
+function hexToRgb(hex){
+  const v = hex.replace('#','');
+  return { r: parseInt(v.substring(0,2),16), g: parseInt(v.substring(2,4),16), b: parseInt(v.substring(4,6),16) };
+}
+
+function windArrowIcon(dirDeg, speed, color){
+  const size = 26;
+  const rot = dirDeg + 180; // wind FROM direction -> arrow points where it blows TO
+  const svg = `<svg width="${size}" height="${size}" viewBox="0 0 26 26" style="transform:rotate(${rot}deg);">
+    <line x1="13" y1="22" x2="13" y2="4" stroke="${color}" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M13,2 L18,10 L13,7 L8,10 Z" fill="${color}"/>
+  </svg>`;
+  return L.divIcon({ html: svg, className: 'arrow-icon', iconSize:[size,size], iconAnchor:[size/2,size/2] });
+}
+
+async function refreshWindTempLayers(){
+  try{
+    const grid = await fetchWindGrid(State.lat, State.lon);
+    State.layers.temp.forEach(m=>State.map.removeLayer(m));
+    State.layers.wind.forEach(m=>State.map.removeLayer(m));
+    State.layers.temp = [];
+    State.layers.wind = [];
+    grid.forEach(pt=>{
+      if (pt.temp !== null){
+        const c = L.circleMarker([pt.lat, pt.lon], {
+          radius: 16, color:'transparent', fillColor: tempToColor(pt.temp), fillOpacity: State.layerVisible.temp ? 0.28 : 0, weight:0
+        }).bindTooltip(`${round1(pt.temp)}°C`, {direction:'top'});
+        c.addTo(State.map);
+        State.layers.temp.push(c);
+      }
+      if (pt.speed !== null && pt.dir !== null){
+        const scale = clamp(pt.speed/60, 0.35, 1.4);
+        const icon = windArrowIcon(pt.dir, pt.speed, '#dfeeff');
+        const m = L.marker([pt.lat, pt.lon], { icon, opacity: State.layerVisible.wind ? 0.9 : 0 })
+          .bindTooltip(`${round1(pt.speed)} km/h @ ${Math.round(pt.dir)}°`);
+        m.addTo(State.map);
+        State.layers.wind.push(m);
+      }
+    });
+    log('Wind vector & temperature field grid refreshed.', 'OK');
+  }catch(e){
+    log('Wind/temperature grid overlay failed to load.', 'WARN');
+  }
+}
+
+document.querySelectorAll('.chk').forEach(chk=>{
+  chk.addEventListener('click', ()=>{
+    const layer = chk.dataset.layer;
+    State.layerVisible[layer] = !State.layerVisible[layer];
+    chk.classList.toggle('active', State.layerVisible[layer]);
+    chk.textContent = (State.layerVisible[layer] ? '☑ ' : '☐ ') + chk.textContent.slice(2);
+    if (layer === 'precip' && State.layers.precip){
+      State.layers.precip.setOpacity(State.layerVisible.precip ? 0.65 : 0);
+    }
+    if (layer === 'temp'){
+      State.layers.temp.forEach(m=>m.setStyle({fillOpacity: State.layerVisible.temp ? 0.28 : 0}));
+    }
+    if (layer === 'wind'){
+      State.layers.wind.forEach(m=>m.setOpacity(State.layerVisible.wind ? 0.9 : 0));
+    }
+  });
+});
+
+/* ============================================================
+   DOPPLER COMPOSITE RADAR MAP (Storm Analytics)
+   Uses RainViewer's public mosaic, which is itself assembled from
+   the nearest ground-based Doppler radar stations covering a point.
+   ============================================================ */
+function initRadarMap(){
+  State.radarMap = L.map('radarMap', { zoomControl:true, attributionControl:true }).setView([State.lat, State.lon], 7);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO', opacity:0.55, subdomains:'abcd', maxZoom:19
+  }).addTo(State.radarMap);
+  State.radarStationMarker = L.circleMarker([State.lat, State.lon], {
+    radius:7, color:'#dfeeff', weight:2, fillColor:'#2e8eff', fillOpacity:0.9
+  }).addTo(State.radarMap).bindTooltip('Station');
+  State.radarFrames = [];
+  State.radarFrameIndex = 0;
+  State.radarPlaying = false;
+}
+
+async function refreshDopplerRadar(){
+  try{
+    const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+    const d = await res.json();
+    (State.radarFrameLayers||[]).forEach(l=>State.radarMap.removeLayer(l));
+    const past = (d.radar && d.radar.past) ? d.radar.past.slice(-6) : [];
+    const nowcast = (d.radar && d.radar.nowcast) ? d.radar.nowcast.slice(0,3) : [];
+    State.radarFrames = [...past, ...nowcast].map(f => ({
+      time: f.time, path: f.path, isForecast: nowcast.includes(f)
+    }));
+    State.radarFrameLayers = State.radarFrames.map(f =>
+      L.tileLayer(`${d.host}${f.path}/256/{z}/{x}/{y}/4/1_1.png`, { opacity:0, zIndex:450 }).addTo(State.radarMap)
+    );
+    State.radarFrameIndex = past.length - 1 >= 0 ? past.length - 1 : 0;
+    showRadarFrame(State.radarFrameIndex);
+    log('Doppler composite radar frames loaded.', 'OK');
+  }catch(e){
+    $('radarFrameLabel').textContent = 'Radar mosaic unavailable right now.';
+    log('Doppler radar mosaic failed to load.', 'WARN');
+  }
+}
+
+function showRadarFrame(i){
+  if (!State.radarFrameLayers || !State.radarFrameLayers.length) return;
+  State.radarFrameIndex = ((i % State.radarFrameLayers.length) + State.radarFrameLayers.length) % State.radarFrameLayers.length;
+  State.radarFrameLayers.forEach((l,idx)=> l.setOpacity(idx === State.radarFrameIndex ? 0.7 : 0));
+  const f = State.radarFrames[State.radarFrameIndex];
+  const label = new Date(f.time*1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  $('radarFrameLabel').textContent = (f.isForecast ? 'NOWCAST · ' : 'OBSERVED · ') + label;
+}
+
+$('btnRadarPlay').addEventListener('click', ()=>{
+  State.radarPlaying = !State.radarPlaying;
+  $('btnRadarPlay').textContent = State.radarPlaying ? '⏸ Pause' : '▶ Animate';
+  if (State.radarPlaying){
+    State.radarAnimTimer = setInterval(()=> showRadarFrame(State.radarFrameIndex+1), 700);
+  } else {
+    clearInterval(State.radarAnimTimer);
+  }
+});
+
+/* ============================================================
+   CHARTS
+   ============================================================ */
+const chartFont = { family: 'JetBrains Mono', size: 10 };
+Chart.defaults.color = '#8fa3bd';
+Chart.defaults.font = chartFont;
+Chart.defaults.borderColor = 'rgba(120,170,255,0.08)';
+
+// Draws a vertical "time cursor" line on a chart at chart.$cursorIdx (data index).
+const cursorLinePlugin = {
+  id: 'cursorLinePlugin',
+  afterDraw(chart){
+    const idx = chart.$cursorIdx;
+    if (idx === null || idx === undefined || idx < 0 || idx > chart.data.labels.length-1) return;
+    const xScale = chart.scales.x, yScale = chart.scales.y;
+    if (!xScale || !yScale) return;
+    const x = xScale.getPixelForValue(idx);
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x, yScale.top);
+    ctx.lineTo(x, yScale.bottom);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(223,238,255,0.55)';
+    ctx.setLineDash([4,3]);
+    ctx.stroke();
+    ctx.restore();
+  }
+};
+Chart.register(cursorLinePlugin);
+
+function buildLineChart(ctx, datasets, labels){
+  return new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{ legend:{ labels:{ boxWidth:10, font:chartFont } } },
+      scales:{
+        x:{ ticks:{ maxTicksLimit:8, font:chartFont }, grid:{ color:'rgba(120,170,255,0.06)' } },
+        y:{ ticks:{ font:chartFont }, grid:{ color:'rgba(120,170,255,0.06)' } }
+      },
+      elements:{ point:{ radius:0 }, line:{ tension:0.3, borderWidth:2 } }
+    }
+  });
+}
+
+function buildBarChart(ctx, dataset, labels){
+  return new Chart(ctx, {
+    type:'bar',
+    data:{ labels, datasets:[dataset] },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{
+        x:{ ticks:{ maxTicksLimit:8, font:chartFont }, grid:{ display:false } },
+        y:{ ticks:{ font:chartFont }, grid:{ color:'rgba(120,170,255,0.06)' } }
+      }
+    }
+  });
+}
+
+function fmtLabels(times){
+  return times.map(t=>{
+    const d = new Date(t);
+    return d.toLocaleString([], {month:'short', day:'2-digit', hour:'2-digit'});
+  });
+}
+
+function renderCharts(hourly){
+  const labels = fmtLabels(hourly.time);
+
+  if (State.charts.tempHum) State.charts.tempHum.destroy();
+  State.charts.tempHum = buildLineChart($('chartTempHum'), [
+    { label:'Temperature °C', data: hourly.temperature_2m, borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,0.08)', fill:true, yAxisID:'y' },
+    { label:'Humidity %', data: hourly.relative_humidity_2m, borderColor:'#2e8eff', backgroundColor:'rgba(46,142,255,0.08)', fill:true, yAxisID:'y1' }
+  ], labels);
+  State.charts.tempHum.options.scales.y1 = { position:'right', grid:{drawOnChartArea:false}, ticks:{font:chartFont} };
+  State.charts.tempHum.update();
+
+  if (State.charts.pressure) State.charts.pressure.destroy();
+  State.charts.pressure = buildLineChart($('chartPressure'), [
+    { label:'Pressure hPa', data: hourly.pressure_msl, borderColor:'#a855f7', backgroundColor:'rgba(168,85,247,0.08)', fill:true }
+  ], labels);
+
+  if (State.charts.storm_pressure) State.charts.storm_pressure.destroy();
+  State.charts.storm_pressure = buildLineChart($('chartStormPressure'), [
+    { label:'Pressure hPa', data: hourly.pressure_msl.slice(-48), borderColor:'#a855f7', backgroundColor:'rgba(168,85,247,0.08)', fill:true }
+  ], labels.slice(-48));
+
+  if (State.charts.wind) State.charts.wind.destroy();
+  State.charts.wind = buildLineChart($('chartWind'), [
+    { label:'Wind Speed km/h', data: hourly.wind_speed_10m, borderColor:'#2e8eff', backgroundColor:'rgba(46,142,255,0.06)', fill:true },
+    { label:'Gusts km/h', data: hourly.wind_gusts_10m, borderColor:'#ec4899', backgroundColor:'rgba(236,72,153,0.06)', fill:true }
+  ], labels);
+
+  // temperature deviation vs 24h rolling average
+  const temps = hourly.temperature_2m;
+  const devs = temps.map((t,i)=>{
+    const start = Math.max(0, i-23);
+    const window = temps.slice(start, i+1);
+    const avg = window.reduce((a,b)=>a+b,0)/window.length;
+    return round1(t-avg);
+  });
+  if (State.charts.deviation) State.charts.deviation.destroy();
+  State.charts.deviation = buildBarChart($('chartDeviation'), {
+    label:'Deviation °C', data: devs,
+    backgroundColor: devs.map(v=> v>=0 ? '#ef4444' : '#2e8eff')
+  }, labels);
+
+  // storm convective index (CAPE + precip proxy)
+  const cape = hourly.cape || hourly.temperature_2m.map(()=>0);
+  const precip = hourly.precipitation || hourly.temperature_2m.map(()=>0);
+  const idx = cape.map((c,i)=> Math.round(clamp((c/25) + (precip[i]||0)*8, 0, 100)));
+  if (State.charts.storm_index) State.charts.storm_index.destroy();
+  State.charts.storm_index = buildLineChart($('chartStormIndex'), [
+    { label:'Convective Index', data: idx.slice(-48), borderColor:'#22d3a7', backgroundColor:'rgba(34,211,167,0.1)', fill:true }
+  ], labels.slice(-48));
+
+  State.stormIndexArr = idx;
+  State.fullLen = hourly.time.length;
+  State.tail48Offset = hourly.time.length - 48;
+
+  return { devs, idx };
+}
+
+/* ============================================================
+   STORM RADAR BLIPS
+   ============================================================ */
+function renderStormRadar(stormIndexNow){
+  const layer = $('blipLayer');
+  layer.innerHTML = '';
+  const count = stormIndexNow > 70 ? 4 : stormIndexNow > 40 ? 2 : stormIndexNow > 15 ? 1 : 0;
+  let lastDist = null;
+  for (let i=0;i<count;i++){
+    const angle = Math.random()*Math.PI*2;
+    const maxR = 200 * clamp(stormIndexNow/100, 0.2, 1);
+    const r = 30 + Math.random()*maxR;
+    const x = 210 + r*Math.cos(angle);
+    const y = 210 + r*Math.sin(angle);
+    const distKm = round1((r/200)*40);
+    lastDist = distKm;
+    const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 4);
+    c.setAttribute('fill', stormIndexNow>70 ? '#ef4444' : '#a855f7');
+    c.classList.add('blip');
+    c.style.animationDelay = (Math.random()*1.5)+'s';
+    layer.appendChild(c);
+  }
+  if (count > 0){
+    State.stormEvents += count;
+    $('cntStrikes').textContent = State.stormEvents;
+    $('cntDistance').textContent = lastDist + ' km';
+    log(`Storm-cell activity detected: ${count} cell(s), est. ${lastDist} km out.`, stormIndexNow>70 ? 'DANGER' : 'WARN');
+  }
+  $('cntIndex').textContent = stormIndexNow;
+
+  const vec = computeStormVector(stormIndexNow);
+  State.lastStormVector = vec;
+  drawStormVectorPolar(vec);
+  drawStormVectorMap(vec);
+}
+
+/* ============================================================
+   STORM MOTION VECTOR
+   Simple single-cell kinematic estimate: the cell is assumed to sit
+   upwind of the station (bearing = 850hPa wind "from" direction),
+   at a distance inversely related to the convective index, then
+   propagate downwind at the steering-wind speed.
+   ============================================================ */
+function computeStormVector(stormIndexNow){
+  const h = State.hourly;
+  const i = State.lastIdxNow !== undefined ? State.lastIdxNow : 0;
+  let dir = h.wind_direction_850hPa ? h.wind_direction_850hPa[i] : null;
+  let speed = h.wind_speed_850hPa ? h.wind_speed_850hPa[i] : null;
+  if (dir === null || dir === undefined || isNaN(dir)) dir = h.wind_direction_10m[i];
+  if (speed === null || speed === undefined || isNaN(speed)) speed = h.wind_speed_10m[i] * 1.4; // rough boundary-layer scaling
+
+  const distanceKm = round1(clamp(40 * (1 - stormIndexNow/100), 4, 39));
+  const etaHours = speed > 2 ? round1(distanceKm / speed) : null;
+  const downwindBearing = (dir + 180) % 360;
+
+  const positions = [{ t:0, distanceKm }];
+  for (let t=1; t<=3; t++){
+    const traveled = speed * t;
+    const remaining = distanceKm - traveled; // negative = has passed the station
+    positions.push({ t, distanceKm: remaining });
+  }
+  return { bearingFrom: dir, downwindBearing, speedKmh: round1(speed), distanceKm, etaHours, positions, index: stormIndexNow };
+}
+
+function polarPoint(bearingDeg, distanceKm, cx, cy, maxR, maxKm){
+  const rad = (bearingDeg - 90) * Math.PI/180; // 0deg (N) drawn pointing up
+  const r = clamp((distanceKm/maxKm), -1.2, 1.2) * maxR;
+  return { x: cx + r*Math.cos(rad), y: cy + r*Math.sin(rad) };
+}
+
+function drawStormVectorPolar(vec){
+  const g = $('vectorLayer');
+  g.innerHTML = '';
+  if (vec.index < 12) return; // not worth drawing when risk is negligible
+  const cx=210, cy=210, maxR=200, maxKm=40;
+  const p0 = polarPoint(vec.bearingFrom, vec.distanceKm, cx, cy, maxR, maxKm);
+  const p1 = polarPoint(vec.bearingFrom, vec.positions[1] ? vec.positions[1].distanceKm : vec.distanceKm, cx, cy, maxR, maxKm);
+
+  const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+  line.setAttribute('x1', p0.x); line.setAttribute('y1', p0.y);
+  line.setAttribute('x2', p1.x); line.setAttribute('y2', p1.y);
+  line.setAttribute('stroke', '#dfeeff'); line.setAttribute('stroke-width','2');
+  line.setAttribute('stroke-dasharray','5,4');
+  g.appendChild(line);
+
+  const marker = document.createElementNS('http://www.w3.org/2000/svg','circle');
+  marker.setAttribute('cx', p0.x); marker.setAttribute('cy', p0.y); marker.setAttribute('r', 7);
+  marker.setAttribute('fill', '#ec4899'); marker.setAttribute('stroke', '#dfeeff'); marker.setAttribute('stroke-width','1.5');
+  g.appendChild(marker);
+
+  const label = document.createElementNS('http://www.w3.org/2000/svg','text');
+  label.setAttribute('x', p0.x+10); label.setAttribute('y', p0.y-8);
+  label.setAttribute('fill', '#dfeeff'); label.setAttribute('font-size','10'); label.setAttribute('font-family','JetBrains Mono');
+  label.textContent = `${vec.speedKmh} km/h`;
+  g.appendChild(label);
+}
+
+function metersOffset(lat, lon, bearingDeg, distanceKm){
+  const rad = bearingDeg * Math.PI/180;
+  const dLat = (distanceKm * Math.cos(rad)) / 111.32;
+  const dLon = (distanceKm * Math.sin(rad)) / (111.32 * Math.cos(lat*Math.PI/180));
+  return [lat + dLat, lon + dLon];
+}
+
+function drawStormVectorMap(vec){
+  if (!State.radarMap) return;
+  if (State.radarStormMarker){ State.radarMap.removeLayer(State.radarStormMarker); State.radarStormMarker = null; }
+  if (State.radarVectorLine){ State.radarMap.removeLayer(State.radarVectorLine); State.radarVectorLine = null; }
+  (State.radarFutureMarkers||[]).forEach(m=>State.radarMap.removeLayer(m));
+  State.radarFutureMarkers = [];
+
+  if (vec.index < 12) return;
+
+  const stormPos = metersOffset(State.lat, State.lon, vec.bearingFrom, vec.distanceKm);
+  State.radarStormMarker = L.circleMarker(stormPos, { radius:8, color:'#dfeeff', weight:2, fillColor:'#ec4899', fillOpacity:0.9 })
+    .addTo(State.radarMap)
+    .bindTooltip(`Estimated storm cell — ${vec.distanceKm} km out, moving ${vec.speedKmh} km/h`);
+
+  const path = [stormPos];
+  vec.positions.slice(1).forEach(p=>{
+    const pos = metersOffset(State.lat, State.lon, vec.bearingFrom, p.distanceKm);
+    path.push(pos);
+    const m = L.circleMarker(pos, { radius:5, color:'#dfeeff', weight:1.5, fillColor:'#0d131d', fillOpacity:0.7 })
+      .addTo(State.radarMap)
+      .bindTooltip(`+${p.t}h projected position`);
+    State.radarFutureMarkers.push(m);
+  });
+  State.radarVectorLine = L.polyline(path, { color:'#dfeeff', weight:2, dashArray:'6,5', opacity:0.85 }).addTo(State.radarMap);
+}
+
+/* ============================================================
+   POWER SIMULATION (no real hardware present)
+   ============================================================ */
+function simulatePower(){
+  const hour = new Date().getHours() + new Date().getMinutes()/60;
+  const solar = Math.max(0, Math.sin(((hour-6)/12)*Math.PI)); // daylight curve 6am-6pm
+  const base = 55 + solar*40 - (hour>18||hour<6 ? 10 : 0);
+  const pct = clamp(base + (Math.sin(Date.now()/600000)*4), 5, 100);
+  const voltage = 3.0 + (pct/100)*1.3;
+  const dischargeRatePctPerHr = 3.2;
+  const hoursLeft = pct / dischargeRatePctPerHr;
+  return { pct: Math.round(pct), voltage: round1(voltage), hoursLeft: Math.round(hoursLeft) };
+}
+
+/* ============================================================
+   MAIN RENDER PIPELINE
+   ============================================================ */
+function isSummerMonth(m){ return m>=4 && m<=8; } // Apr-Aug (rough NH default)
+
+function renderAll(data){
+  State.hourly = data.hourly;
+  State.current = data.current;
+  State.daily = data.daily;
+  State.elevation = data.elevation;
+  State.timezone = data.timezone;
+
+  const c = data.current;
+  const tempC = c.temperature_2m;
+  const rh = c.relative_humidity_2m;
+  const dew = calcDewPoint(tempC, rh);
+  const pressure = c.pressure_msl;
+  const wind = c.wind_speed_10m;
+  const windDir = c.wind_direction_10m;
+  const gust = c.wind_gusts_10m;
+
+  // gauges
+  setGauge('Temp', (tempC + 20) / 60); // -20..40 range
+  $('valTemp').textContent = round1(tempC) + '°';
+  $('valHum').textContent = Math.round(rh) + '%';
+  $('valDew').textContent = round1(dew) + '°C';
+
+  setGauge('Wind', wind / 100); // 0..100 km/h range
+  $('valWind').textContent = round1(wind);
+  $('valWindDir').textContent = Math.round(windDir) + '° ' + degToCompass(windDir);
+  $('valGust').textContent = round1(gust);
+  const rpm = Math.round((wind/3.6) * 60 / (2*Math.PI*0.075));
+  $('valRPM').textContent = isFinite(rpm) ? rpm : '0';
+
+  const power = simulatePower();
+  setGauge('Power', power.pct/100);
+  $('valPower').textContent = power.pct + '%';
+  $('valVolt').textContent = power.voltage + 'V';
+  $('valTLeft').textContent = power.hoursLeft + 'h';
+
+  // pressure tracker + delta
+  $('valPressure').textContent = round1(pressure);
+  const hp = data.hourly.pressure_msl;
+  const ht = data.hourly.time;
+  const nowIdx = ht.findIndex(t => new Date(t) > new Date(c.time)) - 1;
+  const idxNow = nowIdx >= 0 ? nowIdx : hp.length-1;
+  const idx3hAgo = Math.max(0, idxNow-3);
+  const delta = round1(hp[idxNow] - hp[idx3hAgo]);
+  const deltaEl = $('pressureDelta');
+  if (delta > 0.3){ deltaEl.className='delta up'; deltaEl.textContent = `▲ +${delta} hPa / 3h`; }
+  else if (delta < -0.3){ deltaEl.className='delta down'; deltaEl.textContent = `▼ ${delta} hPa / 3h`; }
+  else { deltaEl.className='delta flat'; deltaEl.textContent = `▬ ${delta} hPa / 3h`; }
+
+  const pPct = clamp((pressure-980)/(1040-980), 0, 1) * 100;
+  const marker = $('pMarker');
+  marker.style.left = pPct + '%';
+  marker.setAttribute('data-v', round1(pressure)+' hPa');
+
+  // zambretti
+  const month = new Date().getMonth()+1;
+  const z = zambretti(pressure, delta, isSummerMonth(month));
+  $('fcText').textContent = z.text.toUpperCase();
+  $('fcIcon').textContent = pickIcon(z.text);
+  State.lastZambretti = z;
+  State.lastIdxNow = idxNow;
+  State.lastDelta = delta;
+
+  // location meta
+  $('metaPlace').textContent = State.placeName;
+  $('metaLL').textContent = `${State.lat.toFixed(4)}, ${State.lon.toFixed(4)}`;
+  $('metaElev').textContent = (State.elevation!==null && State.elevation!==undefined) ? State.elevation + ' m' : '—';
+  $('metaTZ').textContent = State.timezone || '—';
+
+  // charts
+  const { idx } = renderCharts(data.hourly);
+  const stormNowIdx = idx[idxNow] !== undefined ? idx[idxNow] : idx[idx.length-1];
+  renderStormRadar(stormNowIdx);
+
+  setupTimeSlider(idxNow);
+  updateCursor(idxNow);
+
+  setConn('ok','LINK: LIVE');
+  log(`Telemetry refreshed — ${round1(tempC)}°C, ${round1(pressure)} hPa, wind ${round1(wind)} km/h.`, 'OK');
+}
+
+/* ============================================================
+   TIMELINE SLIDER + CURSOR-DRIVEN READOUTS
+   ============================================================ */
+function setupTimeSlider(idxNow){
+  const slider = $('timeSlider');
+  const max = State.hourly.time.length - 1;
+  slider.min = 0;
+  slider.max = max;
+  if (!State.sliderBound){
+    slider.addEventListener('input', ()=> updateCursor(parseInt(slider.value,10)));
+    State.sliderBound = true;
+  }
+  slider.value = idxNow;
+
+  // paint the track with a storm-risk heatmap so users can see risk windows at a glance
+  const arr = State.stormIndexArr || [];
+  if (arr.length){
+    const stops = arr.map((v,i)=>{
+      const pct = (i/(arr.length-1))*100;
+      const color = v>70 ? '#ef4444' : v>40 ? '#a855f7' : v>15 ? '#7c8fd6' : '#2e8eff';
+      return `${color} ${pct}%`;
+    });
+    slider.style.background = `linear-gradient(90deg, ${stops.join(',')})`;
+  }
+}
+
+const metricUnits = {
+  temp:'°C', feels:'°C', hum:'%', dew:'°C', pressure:'hPa', wind:'km/h', gust:'km/h',
+  dir:'°', precip:'%', uv:'', vis:'km', cloud:'%', snow:'cm'
+};
+
+function updateCursor(idx){
+  const h = State.hourly;
+  if (!h) return;
+  idx = clamp(idx, 0, h.time.length-1);
+  State.cursorIdx = idx;
+  $('timeSlider').value = idx;
+
+  const t = new Date(h.time[idx]);
+  const nowIdx = State.lastIdxNow || 0;
+  const offsetH = idx - nowIdx;
+  const badge = $('cursorBadge');
+  if (offsetH < -1){ badge.className='timeline-badge past'; badge.textContent = `PAST · ${offsetH}h`; }
+  else if (offsetH > 1){ badge.className='timeline-badge future'; badge.textContent = `FORECAST · +${offsetH}h`; }
+  else { badge.className='timeline-badge now'; badge.textContent = 'NOW'; }
+  $('cursorTimeLabel').textContent = t.toLocaleString([], { weekday:'short', month:'short', day:'2-digit', hour:'2-digit', minute:'2-digit' });
+
+  const tempC = h.temperature_2m[idx];
+  const feels = h.apparent_temperature ? h.apparent_temperature[idx] : tempC;
+  const hum = h.relative_humidity_2m[idx];
+  const dew = h.dew_point_2m ? h.dew_point_2m[idx] : calcDewPoint(tempC, hum);
+  const pressure = h.pressure_msl[idx];
+  const wind = h.wind_speed_10m[idx];
+  const gust = h.wind_gusts_10m[idx];
+  const dir = h.wind_direction_10m[idx];
+  const precipChance = h.precipitation_probability ? h.precipitation_probability[idx] : null;
+  const uv = h.uv_index ? h.uv_index[idx] : null;
+  const vis = h.visibility ? h.visibility[idx]/1000 : null;
+  const cloud = h.cloud_cover ? h.cloud_cover[idx] : null;
+  const snow = h.snowfall ? h.snowfall[idx] : null;
+  const soilM = h.soil_moisture_0_to_1cm ? h.soil_moisture_0_to_1cm[idx] : null;
+  const soilT = h.soil_temperature_0cm ? h.soil_temperature_0cm[idx] : null;
+
+  const idx3 = Math.max(0, idx-3);
+  const localDelta = round1(pressure - h.pressure_msl[idx3]);
+  const z = zambretti(pressure, localDelta, isSummerMonth(t.getMonth()+1));
+
+  const tiles = [
+    ['Temperature', round1(tempC)+'°C'],
+    ['Feels Like', round1(feels)+'°C'],
+    ['Moisture (RH)', Math.round(hum)+'%'],
+    ['Dew Point', round1(dew)+'°C'],
+    ['Pressure', round1(pressure)+' hPa'],
+    ['Wind Speed', round1(wind)+' km/h'],
+    ['Wind Gusts', round1(gust)+' km/h'],
+    ['Wind Dir.', Math.round(dir)+'° '+degToCompass(dir)],
+    ['Rain Chance', precipChance!==null ? Math.round(precipChance)+'%' : '—'],
+    ['UV Index', uv!==null ? round1(uv) : '—'],
+    ['Visibility', vis!==null ? round1(vis)+' km' : '—'],
+    ['Cloud Cover', cloud!==null ? Math.round(cloud)+'%' : '—'],
+    ['Snowfall', snow!==null ? round1(snow)+' cm' : '—'],
+    ['Soil Moisture', soilM!==null ? round1(soilM*100)+'%' : '—'],
+    ['Soil Temp', soilT!==null ? round1(soilT)+'°C' : '—'],
+    ['Zambretti @T', z.text]
+  ];
+  $('cursorGrid').innerHTML = tiles.map(([l,v])=>
+    `<div class="metric-tile"><div class="ml">${l}</div><div class="mv">${v}</div></div>`
+  ).join('');
+
+  // storm risk banner: nearest future window where convective index crosses threshold
+  const arr = State.stormIndexArr || [];
+  let bannerHtml;
+  const cursorRisk = arr[idx] !== undefined ? arr[idx] : 0;
+  let etaText = 'No significant storm risk detected in the current forecast window.';
+  for (let i = Math.max(idx,0); i < arr.length; i++){
+    if (arr[i] > 40){
+      const hoursOut = i - nowIdx;
+      const when = new Date(h.time[i]);
+      etaText = hoursOut <= 0
+        ? `Elevated storm risk right now (index ${arr[i]}).`
+        : `Elevated storm risk in ~${hoursOut}h, around ${when.toLocaleString([], {weekday:'short', hour:'2-digit', minute:'2-digit'})} (index ${arr[i]}).`;
+      break;
+    }
+  }
+  const riskLevel = cursorRisk>70 ? 'CRITICAL' : cursorRisk>40 ? 'WARNING' : cursorRisk>15 ? 'WATCHING' : 'CLEAR';
+  bannerHtml = `⛈ <span><b>${riskLevel}</b> at cursor (index ${cursorRisk}). ${etaText}</span>`;
+  $('stormBanner').innerHTML = bannerHtml;
+
+  // move the cursor line on every time-series chart
+  const mainCharts = ['tempHum','pressure','wind','deviation'];
+  mainCharts.forEach(k=>{ if (State.charts[k]){ State.charts[k].$cursorIdx = idx; State.charts[k].update('none'); } });
+  const tailCharts = ['storm_pressure','storm_index'];
+  const tailIdx = idx - (State.tail48Offset || 0);
+  tailCharts.forEach(k=>{ if (State.charts[k]){ State.charts[k].$cursorIdx = (tailIdx>=0 ? tailIdx : null); State.charts[k].update('none'); } });
+}
+
+function degToCompass(deg){
+  const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  return dirs[Math.round(deg/22.5) % 16];
+}
+
+/* ============================================================
+   ORCHESTRATION
+   ============================================================ */
+async function loadEverything(showLog){
+  try{
+    setConn('warn', 'LINK: FETCHING TELEMETRY…');
+    const data = await fetchWeather(State.lat, State.lon);
+    renderAll(data);
+    refreshRainviewer();
+    refreshWindTempLayers();
+    if (State.map){
+      State.map.setView([State.lat, State.lon]);
+      State.stationMarker.setLatLng([State.lat, State.lon]);
+    }
+    if (State.radarMap){
+      State.radarMap.setView([State.lat, State.lon]);
+      State.radarStationMarker.setLatLng([State.lat, State.lon]);
+      refreshDopplerRadar();
+    }
+  }catch(e){
+    console.error(e);
+    setConn('bad','LINK: ERROR');
+    log('Telemetry fetch failed: ' + e.message, 'DANGER');
+  }
+}
+
+async function setLocationAndLoad(lat, lon, label){
+  State.lat = lat; State.lon = lon;
+  $('latInput').value = lat.toFixed(4);
+  $('lonInput').value = lon.toFixed(4);
+  State.placeName = label || 'Resolving…';
+  log(`Station coordinates set to ${lat.toFixed(4)}, ${lon.toFixed(4)}.`, 'SYS');
+  if (!label){
+    State.placeName = await reverseGeocode(lat, lon);
+  }
+  await loadEverything();
+}
+
+/* ---------- location controls ---------- */
+$('btnLocate').addEventListener('click', ()=>{
+  if (!navigator.geolocation){
+    log('Geolocation unsupported by this browser — enter coordinates manually.', 'WARN');
+    return;
+  }
+  setConn('warn','LINK: REQUESTING GPS…');
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      log('Device location acquired.', 'OK');
+      setLocationAndLoad(pos.coords.latitude, pos.coords.longitude);
+    },
+    err => {
+      log('Device location denied or unavailable — enter coordinates manually.', 'WARN');
+      setConn('warn','LINK: GPS UNAVAILABLE');
+    },
+    { enableHighAccuracy:true, timeout:8000 }
+  );
+});
+
+$('btnApply').addEventListener('click', ()=>{
+  const lat = parseFloat($('latInput').value);
+  const lon = parseFloat($('lonInput').value);
+  if (isNaN(lat) || isNaN(lon)){
+    log('Enter valid numeric latitude and longitude.', 'WARN');
+    return;
+  }
+  setLocationAndLoad(lat, lon);
+});
+
+$('btnSearch').addEventListener('click', async ()=>{
+  const q = $('citySearch').value.trim();
+  if (!q) return;
+  try{
+    const results = await geocodeSearch(q);
+    if (!results.length){ log(`No location match for "${q}".`, 'WARN'); return; }
+    const r = results[0];
+    const label = [r.name, r.admin1, r.country].filter(Boolean).join(', ');
+    log(`Resolved "${q}" → ${label} (${r.latitude.toFixed(3)}, ${r.longitude.toFixed(3)}).`, 'OK');
+    setLocationAndLoad(r.latitude, r.longitude, label);
+  }catch(e){
+    log('City search failed: ' + e.message, 'DANGER');
+  }
+});
+
+$('btnPurge').addEventListener('click', ()=>{
+  $('logBox').innerHTML = '';
+  log('Log purged by operator.', 'SYS');
+});
+
+/* ============================================================
+   INIT
+   ============================================================ */
+function tryAutoLocate(){
+  if (!navigator.geolocation){
+    log('Geolocation unsupported — using default station coordinates.', 'WARN');
+    boot();
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      State.lat = pos.coords.latitude; State.lon = pos.coords.longitude;
+      log('Auto-detected device location on startup.', 'OK');
+      boot();
+    },
+    err => {
+      log('Startup geolocation unavailable — using default station coordinates. Enter manually if needed.', 'WARN');
+      boot();
+    },
+    { enableHighAccuracy:true, timeout:6000 }
+  );
+}
+
+async function boot(){
+  $('latInput').value = State.lat.toFixed(4);
+  $('lonInput').value = State.lon.toFixed(4);
+  initMap();
+  initRadarMap();
+  log('AEROSTAT console initialized.', 'SYS');
+  State.placeName = await reverseGeocode(State.lat, State.lon);
+  await loadEverything();
+  State.refreshTimer = setInterval(loadEverything, 10*60*1000); // refresh every 10 min
+  setInterval(()=>{ // gentle radar re-sweep of stored index between full refreshes
+    const idxEl = $('cntIndex');
+    if (idxEl.textContent !== '--') renderStormRadar(parseInt(idxEl.textContent));
+  }, 15000);
+  setInterval(refreshRainviewer, 5*60*1000);
+  setInterval(refreshDopplerRadar, 6*60*1000);
+  chatAppend('bot', "Storm Assistant online. Ask me about rain, wind, temperature, or when a storm might arrive — I answer using your live telemetry. Try one of the quick questions below.");
+}
+
+log('Booting AEROSTAT telemetry console…', 'SYS');
+tryAutoLocate();
+
+/* ============================================================
+   STORM ASSISTANT (local rule-based, optional AI-enhanced)
+   ============================================================ */
+function chatAppend(role, text){
+  const box = $('chatLog');
+  const div = document.createElement('div');
+  div.className = 'chat-msg ' + role;
+  div.textContent = text;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function contextSummary(){
+  const h = State.hourly;
+  if (!h) return 'No telemetry loaded yet.';
+  const i = State.lastIdxNow || 0;
+  const vec = State.lastStormVector || {};
+  const daily = State.daily || {};
+  return [
+    `Location: ${State.placeName} (${State.lat.toFixed(3)}, ${State.lon.toFixed(3)})`,
+    `Current: ${round1(h.temperature_2m[i])}°C, feels ${round1((h.apparent_temperature||h.temperature_2m)[i])}°C, humidity ${Math.round(h.relative_humidity_2m[i])}%, pressure ${round1(h.pressure_msl[i])} hPa (Δ${State.lastDelta} hPa/3h)`,
+    `Wind: ${round1(h.wind_speed_10m[i])} km/h from ${Math.round(h.wind_direction_10m[i])}°, gusts ${round1(h.wind_gusts_10m[i])} km/h`,
+    `Zambretti forecast: ${(State.lastZambretti||{}).text || 'n/a'}`,
+    `Storm vector estimate: index ${vec.index||0}, ${vec.distanceKm||'--'} km out, moving ${vec.speedKmh||'--'} km/h, ETA ${vec.etaHours||'--'}h`,
+    daily.temperature_2m_max ? `Today's range: ${round1(daily.temperature_2m_min[0])}–${round1(daily.temperature_2m_max[0])}°C, rain chance ${daily.precipitation_probability_max ? daily.precipitation_probability_max[0] : '—'}%` : ''
+  ].filter(Boolean).join('\n');
+}
+
+function localAnswer(q){
+  const ql = q.toLowerCase();
+  const h = State.hourly;
+  if (!h) return "Telemetry hasn't loaded yet — give it a moment and ask again.";
+  const i = State.lastIdxNow || 0;
+  const vec = State.lastStormVector || {};
+  const daily = State.daily || {};
+
+  if (/storm|hit|arrive|lightning/.test(ql)){
+    if (!vec.etaHours || vec.index < 12) return "No meaningful storm-cell signal in the current data — conditions look quiet for now.";
+    return `Best estimate: a storm cell is roughly ${vec.distanceKm} km out, moving your way at ~${vec.speedKmh} km/h. If that holds, ETA is about ${vec.etaHours}h from now. Convective index is ${vec.index}/100 — treat this as an approximation, not a warning.`;
+  }
+  if (/rain|precip|shower/.test(ql)){
+    const next24 = h.precipitation_probability ? h.precipitation_probability.slice(i, i+24) : [];
+    const maxChance = next24.length ? Math.max(...next24) : null;
+    return maxChance !== null
+      ? `Peak rain chance in the next 24h is ${maxChance}%. Current hourly precipitation is ${round1(h.precipitation[i]||0)} mm.`
+      : "Precipitation probability isn't available for this location right now.";
+  }
+  if (/wind|gust|breez/.test(ql)){
+    const next24 = h.wind_gusts_10m.slice(i, i+24);
+    const maxGust = next24.length ? round1(Math.max(...next24)) : null;
+    return `Current wind is ${round1(h.wind_speed_10m[i])} km/h from ${degToCompass(h.wind_direction_10m[i])}, gusting to ${round1(h.wind_gusts_10m[i])} km/h. Peak gust expected in the next 24h: ${maxGust} km/h.`;
+  }
+  if (/tomorrow|forecast|next day/.test(ql)){
+    if (daily.temperature_2m_max && daily.temperature_2m_max[1] !== undefined){
+      return `Tomorrow: ${round1(daily.temperature_2m_min[1])}–${round1(daily.temperature_2m_max[1])}°C, rain chance ${daily.precipitation_probability_max ? daily.precipitation_probability_max[1] : '—'}%. Zambretti currently reads "${(State.lastZambretti||{}).text}".`;
+    }
+    return `Outlook: "${(State.lastZambretti||{}).text || 'awaiting data'}" based on the current pressure trend.`;
+  }
+  if (/hot|cold|temperature|feels/.test(ql)){
+    return `It's currently ${round1(h.temperature_2m[i])}°C, feels like ${round1((h.apparent_temperature||h.temperature_2m)[i])}°C.`;
+  }
+  if (/uv/.test(ql)){
+    return h.uv_index ? `UV index is currently ${round1(h.uv_index[i])}.` : "UV index isn't available for this location right now.";
+  }
+  if (/pressure/.test(ql)){
+    return `Pressure is ${round1(h.pressure_msl[i])} hPa, trending ${State.lastDelta > 0 ? 'up' : State.lastDelta < 0 ? 'down' : 'flat'} (${State.lastDelta} hPa over 3h). Zambretti: "${(State.lastZambretti||{}).text}".`;
+  }
+  return `Right now: ${round1(h.temperature_2m[i])}°C, ${(State.lastZambretti||{}).text || 'forecast pending'}, wind ${round1(h.wind_speed_10m[i])} km/h. Ask me specifically about rain, wind, storms, or tomorrow for more detail.`;
+}
+
+async function askAI(question, apiKey){
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 400,
+      messages: [{
+        role: 'user',
+        content: `You are a concise, friendly weather/storm assistant embedded in a live telemetry console. Use only the data below — do not invent numbers. Keep answers under 80 words.\n\nLive telemetry:\n${contextSummary()}\n\nQuestion: ${question}`
+      }]
+    })
+  });
+  if (!res.ok) throw new Error('API error ' + res.status);
+  const data = await res.json();
+  const textBlock = (data.content || []).find(b => b.type === 'text');
+  return textBlock ? textBlock.text : "The AI didn't return a usable answer.";
+}
+
+async function handleChatSend(){
+  const input = $('chatInput');
+  const q = input.value.trim();
+  if (!q) return;
+  chatAppend('user', q);
+  input.value = '';
+  const key = $('apiKeyInput').value.trim();
+  if (key){
+    chatAppend('bot', '…thinking…');
+    const placeholder = $('chatLog').lastElementChild;
+    try{
+      const answer = await askAI(q, key);
+      placeholder.textContent = answer;
+    }catch(e){
+      placeholder.textContent = localAnswer(q) + '\n\n(AI request failed — showing local answer instead.)';
+      log('AI-enhanced chat request failed: ' + e.message, 'WARN');
+    }
+  } else {
+    chatAppend('bot', localAnswer(q));
+  }
+}
+
+$('chatSend').addEventListener('click', handleChatSend);
+$('chatInput').addEventListener('keydown', e=>{ if (e.key === 'Enter') handleChatSend(); });
+document.querySelectorAll('.chat-suggest button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{ $('chatInput').value = btn.dataset.q; handleChatSend(); });
+});
+
+})();
+</script>
+</body>
+</html>
